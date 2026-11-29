@@ -1,0 +1,41 @@
+name: Build APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Download SDL2
+        run: git clone --depth 1 --branch release-2.30.9 https://github.com/libsdl-org/SDL.git SDL
+
+      - name: Prepare Android project
+        run: |
+          cp -r SDL/android-project app-project
+          cp -r SDL app-project/app/jni/SDL
+          cp main_v2.cpp app-project/app/jni/src/main_v2.cpp
+          sed -i 's/YourSourceHere.c/main_v2.cpp/' app-project/app/jni/src/Android.mk
+          printf 'APP_ABI := arm64-v8a armeabi-v7a\nAPP_PLATFORM := android-21\nAPP_STL := c++_static\n' > app-project/app/jni/Application.mk
+          echo "sdk.dir=$ANDROID_HOME" > app-project/local.properties
+          echo "ndk.dir=$ANDROID_NDK_HOME" >> app-project/local.properties
+          sed -i 's/Game Name/MiniCraft/' app-project/app/src/main/res/values/strings.xml
+
+      - name: Build APK
+        working-directory: app-project
+        run: |
+          if [ -f gradlew ]; then chmod +x gradlew; ./gradlew assembleDebug --no-daemon; else gradle assembleDebug --no-daemon; fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MiniCraft-apk
+          path: app-project/app/build/outputs/apk/debug/*.apk
